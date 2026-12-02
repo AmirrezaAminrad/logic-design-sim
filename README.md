@@ -1,6 +1,6 @@
 # Logic Design Sim
 
-[![CI](https://github.com/AmirrezaAminrad/logic-design-sim/actions/workflows/ci.yml/badge.svg)](https://github.com/AmirrezaAminrad/logic-design-sim/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/AmirrezaAminrad/logic-design-sim/ci.yml?branch=main&label=CI&logo=github)](https://github.com/AmirrezaAminrad/logic-design-sim/actions/workflows/ci.yml) ![React](https://img.shields.io/badge/React-19-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue) ![Vite](https://img.shields.io/badge/Vite-7-purple) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **[Live demo →](https://amirrezaaminrad.github.io/logic-design-sim/)**
 
