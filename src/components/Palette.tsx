@@ -4,6 +4,7 @@ import { useStore } from '../lib/store';
 import { CAT_COLOR, GATE_COLOR, PALETTE, TYPES } from '../lib/defs';
 import type { PItem } from '../lib/defs';
 import { gateShape } from '../lib/theme';
+import { useLang } from '../lib/lang';
 
 const canHover = () => typeof window !== 'undefined' && window.matchMedia('(hover: hover)').matches;
 const docked = () => window.matchMedia('(min-width: 1024px)').matches;
@@ -36,6 +37,7 @@ export default function Palette() {
   const [open, setOpen] = useState<Record<string, boolean>>({ gates: true, io: true });
   const [q, setQ] = useState('');
   const [tip, setTip] = useState<Tip | null>(null);
+  const { t, ts, tf, isFa } = useLang();
 
   const add = (type: string, props?: Record<string, any>) => {
     const st = useStore.getState();
@@ -46,14 +48,14 @@ export default function Palette() {
   };
 
   const showTip = (e: React.MouseEvent, item: PItem, color: string) => {
-    const t = TYPES[item.type];
-    if (!t || !canHover()) return;
-    const p = { ...t.defaults, ...(item.props ?? {}) };
+    const ty = TYPES[item.type];
+    if (!ty || !canHover()) return;
+    const p = { ...ty.defaults, ...(item.props ?? {}) };
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setTip({
-      label: item.label ?? t.label, desc: t.desc, color,
-      ins: t.ins(p).map((x) => x.name + (x.w > 1 ? `[${x.w}]` : '')),
-      outs: t.outs(p).map((x) => x.name + (x.w > 1 ? `[${x.w}]` : '')),
+      label: ts(item.label ?? ty.label), desc: ts(ty.desc), color,
+      ins: ty.ins(p).map((x) => x.name + (x.w > 1 ? `[${x.w}]` : '')),
+      outs: ty.outs(p).map((x) => x.name + (x.w > 1 ? `[${x.w}]` : '')),
       x: Math.min(r.right + 10, window.innerWidth - 280),
       y: Math.min(r.top, window.innerHeight - 220),
     });
@@ -74,22 +76,24 @@ export default function Palette() {
       className="palette-item flex items-center gap-2 px-2 py-1.5 rounded-md cursor-grab active:cursor-grabbing"
     >
       <Icon item={item} color={color} />
-      <span className="text-[12px] truncate">{item.label ?? TYPES[item.type]?.label}</span>
+      <span className="text-[12px] truncate">{t(item.label ?? TYPES[item.type]?.label ?? "")}</span>
     </div>
   );
 
   const ql = q.toLowerCase();
-  const match = (i: PItem) => !ql || (i.label ?? TYPES[i.type]?.label ?? '').toLowerCase().includes(ql) || TYPES[i.type]?.desc.toLowerCase().includes(ql);
-  const icList = Object.values(defs).filter((d) => !d.auto && (!ql || d.name.toLowerCase().includes(ql)));
+  // search matches the English and the displayed (translated) name/description
+  const hit = (s?: string) => !!s && (s.toLowerCase().includes(ql) || ts(s).toLowerCase().includes(ql));
+  const match = (i: PItem) => !ql || hit(i.label ?? TYPES[i.type]?.label) || hit(TYPES[i.type]?.desc);
+  const icList = Object.values(defs).filter((d) => !d.auto && (!ql || hit(d.name)));
 
   return (
     <div className="h-full flex flex-col" style={{ background: 'var(--panel)' }}>
       <div className="p-2 border-b flex items-center gap-2" style={{ borderColor: 'var(--border)' }}>
         <div className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-md" style={{ background: 'var(--input)' }}>
           <Search size={14} style={{ color: 'var(--muted)' }} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search components…" aria-label="Search components" className="zoom-safe bg-transparent outline-none text-sm w-full min-w-0" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={ts("Search components…")} aria-label={ts("Search components")} className="zoom-safe bg-transparent outline-none text-sm w-full min-w-0" />
         </div>
-        <button className="icon-btn lg:hidden" title="Close" aria-label="Close parts" onClick={() => useStore.getState().patch({ panel: null })}><X size={15} /></button>
+        <button className="icon-btn lg:hidden" title={ts("Close")} aria-label={ts("Close parts")} onClick={() => useStore.getState().patch({ panel: null })}><X size={15} /></button>
       </div>
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
         {PALETTE.map((cat) => {
@@ -101,7 +105,7 @@ export default function Palette() {
               <button className="w-full flex items-center gap-1.5 px-1 py-1.5 text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }} onClick={() => setOpen({ ...open, [cat.cat]: !open[cat.cat] })}>
                 {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 <span className="w-2 h-2 rounded-full" style={{ background: CAT_COLOR[cat.cat] }} />
-                {cat.title}
+                {t(cat.title)}
               </button>
               {isOpen && <div className="grid grid-cols-1 gap-0.5">{items.map((it, i) => row(it, cat.cat + i, GATE_COLOR[it.type] ?? CAT_COLOR[cat.cat]))}</div>}
             </div>
@@ -111,11 +115,11 @@ export default function Palette() {
           <button className="w-full flex items-center gap-1.5 px-1 py-1.5 text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }} onClick={() => setOpen({ ...open, custom: !open.custom })}>
             {open.custom !== false ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             <span className="w-2 h-2 rounded-full" style={{ background: CAT_COLOR.custom }} />
-            Custom ICs ({icList.length})
+            {t("Custom ICs")} ({icList.length})
           </button>
           {open.custom !== false && (
             <div className="grid grid-cols-1 gap-0.5">
-              {icList.length === 0 && <div className="text-[11px] px-2 pb-2 leading-snug" style={{ color: 'var(--muted)' }}>Select a group of components and click <b>Package IC</b> — or turn a counter, adder… into one with <b>Edit IC internals</b>.</div>}
+              {icList.length === 0 && <div className="text-[11px] px-2 pb-2 leading-snug" style={{ color: 'var(--muted)' }}>{isFa ? t("Select a group of components and click Package IC — or turn a counter, adder… into one with Edit IC internals.") : <>Select a group of components and click <b>Package IC</b> — or turn a counter, adder… into one with <b>Edit IC internals</b>.</>}</div>}
               {icList.map((d) => (
                 <div
                   key={d.id}
@@ -125,13 +129,13 @@ export default function Palette() {
                   onMouseEnter={(e) => {
                     if (!canHover()) return;
                     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                    setTip({ label: d.name, desc: `Custom IC with ${d.comps.length} internal parts. Double-click an instance on the canvas to edit its internals.`, ins: d.inputs.map((x) => x.label + (x.w > 1 ? `[${x.w}]` : '')), outs: d.outputs.map((x) => x.label + (x.w > 1 ? `[${x.w}]` : '')), x: Math.min(r.right + 10, window.innerWidth - 280), y: r.top, color: CAT_COLOR.custom });
+                    setTip({ label: ts(d.name), desc: tf("Custom IC with {n} internal parts. Double-click an instance on the canvas to edit its internals.", { n: d.comps.length }), ins: d.inputs.map((x) => x.label + (x.w > 1 ? `[${x.w}]` : '')), outs: d.outputs.map((x) => x.label + (x.w > 1 ? `[${x.w}]` : '')), x: Math.min(r.right + 10, window.innerWidth - 280), y: r.top, color: CAT_COLOR.custom });
                   }}
                   onMouseLeave={() => setTip(null)}
                   className="palette-item flex items-center gap-2 px-2 py-1.5 rounded-md cursor-grab"
                 >
                   <div className="w-[44px] h-[26px] rounded flex items-center justify-center text-[10px] font-bold" style={{ background: CAT_COLOR.custom + '26', color: CAT_COLOR.custom, border: `1.5px solid ${CAT_COLOR.custom}` }}>IC</div>
-                  <span className="text-[12px] truncate">{d.name}</span>
+                  <span className="text-[12px] truncate">{ts(d.name)}</span>
                 </div>
               ))}
             </div>
@@ -144,11 +148,11 @@ export default function Palette() {
           <div className="leading-snug opacity-90">{tip.desc}</div>
           {(tip.ins.length > 0 || tip.outs.length > 0) && (
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
-              <div><div className="opacity-60 uppercase text-[9px] tracking-wider">Inputs</div>{tip.ins.slice(0, 10).join(', ') || '—'}</div>
-              <div><div className="opacity-60 uppercase text-[9px] tracking-wider">Outputs</div>{tip.outs.slice(0, 10).join(', ') || '—'}</div>
+              <div><div className="opacity-60 uppercase text-[9px] tracking-wider">{t("Inputs")}</div>{tip.ins.slice(0, 10).join(', ') || '—'}</div>
+              <div><div className="opacity-60 uppercase text-[9px] tracking-wider">{t("Outputs")}</div>{tip.outs.slice(0, 10).join(', ') || '—'}</div>
             </div>
           )}
-          <div className="mt-2 opacity-50 text-[10px]">Drag onto the canvas or click to add</div>
+          <div className="mt-2 opacity-50 text-[10px]">{t("Drag onto the canvas or click to add")}</div>
         </div>
       )}
     </div>

@@ -3,6 +3,7 @@ import { uid } from './types';
 import { TYPES, pinsOf } from './defs';
 import { titleOf, layoutOf, bbox, snap, G } from './geometry';
 import { minimize } from './boolean';
+import { tf } from './tr';
 
 /**
  * Gate-level expansions of the complex built-in components, and the two operations
@@ -668,7 +669,7 @@ export function breakDown(c: Circuit, ids: string[]): BreakResult {
   const sel = new Set(ids);
   const targets = c.comps.filter((x) => sel.has(x.id) && isBreakable(x, c.defs));
   if (!targets.length)
-    return { error: 'Nothing selected can be broken down — gates, I/O, bus and memory parts are already primitive.', broken: [], total: 0, placed: [] };
+    return { error: tf("Nothing selected can be broken down — gates, I/O, bus and memory parts are already primitive."), broken: [], total: 0, placed: [] };
   let cur = c;
   const broken: string[] = [];
   const placed: string[] = [];
@@ -694,7 +695,7 @@ export interface CustomizeResult { circuit?: Circuit; defId?: string; name?: str
 export function customize(c: Circuit, id: string): CustomizeResult {
   const t = c.comps.find((x) => x.id === id);
   if (!t || !EXPANSIONS[t.type])
-    return { error: 'Only complex built-in parts (counters, adders, flip-flops, decoders…) can be turned into an editable IC.' };
+    return { error: tf("Only complex built-in parts (counters, adders, flip-flops, decoders…) can be turned into an editable IC.") };
   const def = expand(t, c.defs);
   const base = `${def.name} (custom)`;
   const taken = new Set(Object.values(c.defs).map((d) => d.name));

@@ -402,8 +402,8 @@ reg({
   desc: 'Read/write memory. Asynchronous read; when WE=1 the DIN value is written to ADDR on the rising clock edge.',
   ins: (p) => [P('ADDR', p.a), P('DIN', p.w), P('WE'), P('CLK')], outs: (p) => [P('DOUT', p.w)],
   defaults: { a: 4, w: 8 },
-  props: [{ key: 'a', label: 'Address bits', type: 'number', min: 1, max: 8 }, { key: 'w', label: 'Data bits', type: 'number', min: 1, max: 16 }],
-  init: () => ({ mem: [], clk: 0 }),
+  props: [{ key: 'a', label: 'Address bits', type: 'number', min: 1, max: 12 }, { key: 'w', label: 'Data bits', type: 'number', min: 1, max: 16 }],
+  init: (p) => ({ mem: p.data ? [...p.data] : [], clk: 0 }), // optional preloaded contents
   eval: (i, _p, st) => {
     const mem: number[] = st?.mem ?? [];
     let m = mem;

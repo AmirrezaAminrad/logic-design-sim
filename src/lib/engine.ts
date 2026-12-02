@@ -1,5 +1,6 @@
 import { TYPES, mask, pinsOf, delayOf } from './defs';
 import type { Circuit, Comp, ICDef, Probe, Wire } from './types';
+import { tf } from './tr';
 
 interface Src { n: number; p: number }
 interface SNode {
@@ -382,7 +383,7 @@ export function truthTable(c: Circuit, ids: string[], opts: { resetState?: boole
   const empty: TTResult = { inCols: [], outCols: [], rows: [], setters: [], hasSeq: false };
   const sel = new Set(ids);
   const comps = c.comps.filter((x) => sel.has(x.id) && TYPES[x.type] ? true : sel.has(x.id) && x.type === 'ic');
-  if (!comps.length) return { ...empty, error: 'Select some components first (drag a box around a sub-circuit).' };
+  if (!comps.length) return { ...empty, error: tf("Select some components first (drag a box around a sub-circuit).") };
   const wires = c.wires.filter((w) => sel.has(w.from.c) && sel.has(w.to.c));
   const drvTypes = ['switch', 'button', 'numin'];
   const isSink = (x: Comp) => !!TYPES[x.type]?.sink || x.type === 'pin_out';
@@ -422,9 +423,9 @@ export function truthTable(c: Circuit, ids: string[], opts: { resetState?: boole
     }
   }
   const bits = setters.reduce((a, s) => a + s.w, 0);
-  if (!setters.length) return { ...empty, error: 'No inputs found in the selection.' };
-  if (!outSpecs.length) return { ...empty, error: 'No outputs found in the selection.' };
-  if (bits > 12) return { ...empty, error: `Too many input bits (${bits}). Exhaustive testing is limited to 12 input bits (4096 rows) — select a smaller sub-circuit.` };
+  if (!setters.length) return { ...empty, error: tf("No inputs found in the selection.") };
+  if (!outSpecs.length) return { ...empty, error: tf("No outputs found in the selection.") };
+  if (bits > 12) return { ...empty, error: tf("Too many input bits ({bits}). Exhaustive testing is limited to 12 input bits (4096 rows) — select a smaller sub-circuit.", { bits }) };
 
   const hasSeq = comps.some((x) => TYPES[x.type]?.seq);
   const e = new Engine();
@@ -446,10 +447,10 @@ export function truthTable(c: Circuit, ids: string[], opts: { resetState?: boole
   const notes = [
     hasSeq
       ? opts.resetState
-        ? 'This selection contains state elements (flip-flops/latches/ICs): state is reset before every row, so rows are independent. Edge-triggered parts cannot toggle within a static table.'
-        : 'This selection contains state elements: outputs may depend on history — rows are simulated in order, like a test sequence.'
+        ? tf("This selection contains state elements (flip-flops/latches/ICs): state is reset before every row, so rows are independent. Edge-triggered parts cannot toggle within a static table.")
+        : tf("This selection contains state elements: outputs may depend on history — rows are simulated in order, like a test sequence.")
       : '',
-    comps.some((x) => x.type === 'clock' || x.type === 'const') ? 'Clocks and constants in the selection are held at their current value (clocks read as 0).' : '',
+    comps.some((x) => x.type === 'clock' || x.type === 'const') ? tf("Clocks and constants in the selection are held at their current value (clocks read as 0).") : '',
   ].filter(Boolean);
   return {
     inCols: setters.map((s) => ({ label: s.label, w: s.w })),

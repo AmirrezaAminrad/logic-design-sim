@@ -3,6 +3,7 @@
 import type { Circuit } from './types';
 import { B } from './templates';
 import type { Template } from './templates';
+import { assembleMano, MANO_EXAMPLES } from './mano';
 
 const sw = (b: B, n: string, x: number, y: number, v = 0) => b.add('switch', x, y, { value: v }, n);
 const num = (b: B, n: string, x: number, y: number, w: number, v = 0) => b.add('numin', x, y, { w, value: v }, n);
@@ -828,8 +829,208 @@ function tKmap4(): Circuit {
   return b.circuit();
 }
 
+// ───────────── Mano Basic Computer (lecture notes 3a / 4) ─────────────
+function tManoBus(): Circuit {
+  const b = new B();
+  const regs: [string, number][] = [['AR', 0x0123], ['PC', 0x0045], ['DR', 0x789a], ['AC', 0xbcde], ['IR', 0x2004], ['TR', 0x1111], ['Memory', 0x7001]];
+  const m = mux(b, 420, 120, 3, 16, 'common bus');
+  regs.forEach(([n, v], i) => b.w(num(b, `${n} (S=${(i + 1).toString(2).padStart(3, '0')})`, 40, 40 + i * 90, 16, v), 'Q', m, 'D' + (i + 1)));
+  const sel = merge(b, 240, 720, 3);
+  ['S0', 'S1', 'S2'].forEach((n, i) => b.w(sw(b, n, 40, 680 + i * 80), 'Q', sel, i));
+  b.w(sel, 'Bus', m, 'S');
+  b.w(m, 'Y', hx(b, 'BUS (000 = nothing)', 620, 130, 16), 'A');
+  return b.circuit();
+}
+
+function tManoControl(): Circuit {
+  const b = new B();
+  const clk = clock(b, 40, 40), ir = num(b, 'IR', 40, 400, 16, 0x3000);
+  const sc = b.add('counter', 220, 40, { w: 4 }, 'SC'), td = b.add('decoder', 440, 40, { n: 4 }, '4×16 decoder');
+  const op = b.add('slice', 220, 400, { w: 16, lo: 12, n: 3 }, 'IR(12-14)'), dd = b.add('decoder', 440, 480, { n: 3 }, '3×8 decoder');
+  const ib = b.add('slice', 220, 520, { w: 16, lo: 15, n: 1 }, 'IR(15)');
+  b.w(clk, 'CLK', sc, 'CLK'); b.w(sc, 'Q', td, 'A'); b.w(ir, 'Q', op, 'In'); b.w(op, 'Out', dd, 'A'); b.w(ir, 'Q', ib, 'In');
+  // D3T4: SC ← 0, a synchronous clear (load 0) like the timing diagram
+  const clr = gate(b, 'and', 640, 20);
+  b.w(dd, 'Y3', clr, 'A'); b.w(td, 'Y4', clr, 'B'); b.w(clr, 'Y', sc, 'LD');
+  b.w(clr, 'Y', led(b, 'CLR SC = D3T4', 820, 30), 'A');
+  for (let i = 0; i < 8; i++) b.w(td, 'Y' + i, led(b, 'T' + i, 820, 110 + i * 50), 'A');
+  for (let i = 0; i < 8; i++) b.w(dd, 'Y' + i, led(b, 'D' + i, 1000, 110 + i * 50), 'A');
+  b.w(ib, 'Out', led(b, 'I', 1000, 530), 'A');
+  b.w(sc, 'Q', hx(b, 'SC', 240, 260, 4), 'A');
+  b.probe(clk, 0, 'Clock');
+  for (let i = 0; i < 5; i++) b.probe(td, i, 'T' + i);
+  b.probe(dd, 3, 'D3'); b.probe(clr, 0, 'CLR SC');
+  return b.circuit();
+}
+
+function tManoArCtl(): Circuit {
+  const b = new B();
+  const s: Record<string, string> = {};
+  ['R', 'T0', 'T2', 'D7', 'I', 'T3', 'D5', 'T4'].forEach((n, i) => { s[n] = sw(b, n, 40, 40 + i * 80); });
+  const nR = not(b, 200, 40), nD7 = not(b, 200, 280);
+  b.w(s.R, 'Q', nR, 'A'); b.w(s.D7, 'Q', nD7, 'A');
+  const g1 = gate(b, 'and', 380, 40), g2 = gate(b, 'and', 380, 130), g3 = gate(b, 'and', 380, 220, 3), ld = gate(b, 'or', 560, 130, 3);
+  b.w(nR, 'Y', g1, 'A'); b.w(s.T0, 'Q', g1, 'B'); b.w(nR, 'Y', g2, 'A'); b.w(s.T2, 'Q', g2, 'B');
+  b.w(nD7, 'Y', g3, 'A'); b.w(s.I, 'Q', g3, 'B'); b.w(s.T3, 'Q', g3, 'C');
+  [g1, g2, g3].forEach((g, i) => b.w(g, 'Y', ld, 'ABC'[i]));
+  const clr = gate(b, 'and', 380, 360), inr = gate(b, 'and', 380, 480);
+  b.w(s.R, 'Q', clr, 'A'); b.w(s.T0, 'Q', clr, 'B'); b.w(s.D5, 'Q', inr, 'A'); b.w(s.T4, 'Q', inr, 'B');
+  b.w(ld, 'Y', led(b, 'LD(AR) = R\'T0 + R\'T2 + D7\'IT3', 740, 60), 'A');
+  b.w(clr, 'Y', led(b, 'CLR(AR) = RT0', 560, 370), 'A'); b.w(inr, 'Y', led(b, 'INR(AR) = D5T4', 560, 490), 'A');
+  // AR itself: its CLR is synchronous, so it loads 0 through a mux
+  const clk = clock(b, 40, 720), bus = num(b, 'From bus', 40, 800, 12, 0x457);
+  const m = mux(b, 760, 240, 1, 12), lc = gate(b, 'or', 760, 380), ar = b.add('counter', 940, 260, { w: 12 }, 'AR');
+  b.w(bus, 'Q', m, 'D0'); b.w(clr, 'Y', m, 'S'); b.w(ld, 'Y', lc, 'A'); b.w(clr, 'Y', lc, 'B');
+  b.w(m, 'Y', ar, 'D'); b.w(lc, 'Y', ar, 'LD'); b.w(inr, 'Y', ar, 'EN'); b.w(clk, 'CLK', ar, 'CLK');
+  b.w(ar, 'Q', hx(b, 'AR', 1120, 270, 12), 'A');
+  return b.circuit();
+}
+
+function tManoIen(): Circuit {
+  const b = new B();
+  const s: Record<string, string> = {};
+  ['D7', 'I', 'T3', 'B7', 'B6', 'R', 'T2'].forEach((n, i) => { s[n] = sw(b, n, 40, 40 + i * 80); });
+  const clk = clock(b, 40, 620);
+  const p = gate(b, 'and', 220, 100, 3), j = gate(b, 'and', 400, 60), k1 = gate(b, 'and', 400, 200), k2 = gate(b, 'and', 400, 420), kk = gate(b, 'or', 560, 280);
+  b.w(s.D7, 'Q', p, 'A'); b.w(s.I, 'Q', p, 'B'); b.w(s.T3, 'Q', p, 'C');
+  b.w(p, 'Y', j, 'A'); b.w(s.B7, 'Q', j, 'B'); b.w(p, 'Y', k1, 'A'); b.w(s.B6, 'Q', k1, 'B');
+  b.w(s.R, 'Q', k2, 'A'); b.w(s.T2, 'Q', k2, 'B'); b.w(k1, 'Y', kk, 'A'); b.w(k2, 'Y', kk, 'B');
+  const ff = b.add('jkff', 740, 120, {}, 'IEN');
+  b.w(j, 'Y', ff, 'J'); b.w(kk, 'Y', ff, 'K'); b.w(clk, 'CLK', ff, 'CLK');
+  b.w(p, 'Y', led(b, 'p = D7IT3 (I/O instruction)', 400, 560), 'A');
+  b.w(ff, 'Q', led(b, 'IEN', 920, 130), 'A');
+  return b.circuit();
+}
+
+function tManoAcCtl(): Circuit {
+  const b = new B();
+  const s: Record<string, string> = {};
+  ['D0', 'D1', 'D2', 'T5', 'p', 'r', 'B11', 'B9', 'B7', 'B6', 'B5'].forEach((n, i) => { s[n] = sw(b, n, 40, 40 + i * 70); });
+  const terms: [string, string, string][] = [['AND', 'D0', 'T5'], ['ADD', 'D1', 'T5'], ['DR', 'D2', 'T5'], ['INPR', 'p', 'B11'], ['COM', 'r', 'B9'],
+    ['SHR', 'r', 'B7'], ['SHL', 'r', 'B6'], ['INC', 'r', 'B5'], ['CLR', 'r', 'B11']];
+  const g = terms.map(([n, a, c], i) => { const x = b.add('and', 260, 40 + i * 80, { n: 2 }, n); b.w(s[a], 'Q', x, 'A'); b.w(s[c], 'Q', x, 'B'); return x; });
+  const ld = gate(b, 'or', 480, 220, 7);
+  g.slice(0, 7).forEach((x, i) => b.w(x, 'Y', ld, 'ABCDEFG'[i]));
+  b.w(ld, 'Y', led(b, 'LD(AC)', 680, 260), 'A');
+  b.w(g[7], 'Y', led(b, 'INR(AC)', 680, 610), 'A'); b.w(g[8], 'Y', led(b, 'CLR(AC)', 680, 690), 'A');
+  return b.circuit();
+}
+
+type Sig = [string, string | number];
+/** Mano's Basic Computer without the interrupt cycle and I/O: memory preloaded with an assembled program. */
+// shortcut: no INPR/OUTR/TR, no FGI/FGO/IEN/R interrupt cycle (I/O opcodes just end the instruction); add them if a program needs I/O.
+function tBasicComputer(src: string, watch: string, freq = 10): Circuit {
+  const prog = assembleMano(src);
+  const b = new B();
+  const ys: Record<number, number> = {};
+  const g = (t: string, ins: Sig[], x: number, name?: string): Sig => {
+    if (ins.length === 1) return ins[0];
+    const y = ys[x] ?? 40;
+    ys[x] = y + 40 + ins.length * 20;
+    const id = b.add(t, x, y, { n: ins.length }, name);
+    ins.forEach(([c, p], i) => b.w(c, p, id, 'ABCDEFGH'[i]));
+    return [id, 'Y'];
+  };
+  const and = (x: number, ...s: Sig[]) => g('and', s, x);
+  const or = (name: string, ...s: Sig[]) => g('or', s, 980, name);
+  const inv = ([c, p]: Sig, x: number, y: number): Sig => { const n = not(b, x, y); b.w(c, p, n, 'A'); return [n, 'Y']; };
+
+  // The toolbar Reset restarts everything and reloads memory, so there is no RESET switch
+  // (one that kept memory would rerun loops with their counters already used up).
+  const clk = b.add('clock', 40, 40, { freq, period: 80 }, 'CLK');
+  const wa = num(b, 'watch address', 40, 200, 12, prog.labels[watch.toUpperCase()] ?? 0);
+  // shortcut: AR and PC are 16-bit counters fed bus AND 0FFF, so PC wraps at FFFF not FFF; fine for 4096-word programs.
+  const ar = b.add('counter', 1500, 40, { w: 16 }, 'AR'), pc = b.add('counter', 1500, 240, { w: 16 }, 'PC');
+  const dr = b.add('counter', 1500, 440, { w: 16 }, 'DR'), ir = b.add('reg', 1500, 640, { w: 16 }, 'IR');
+  const ac = b.add('reg', 2240, 300, { w: 16 }, 'AC'), e = b.add('dff', 2240, 560, {}, 'E');
+  const ram = b.add('ram', 1500, 840, { a: 12, w: 16, data: prog.mem }, 'Memory 4096×16');
+
+  // timing: SC → T0..T15; HLT sets the halt flip-flop, which freezes SC and blanks every T signal
+  const halt = b.add('jkff', 200, 300, {}, 'HALT');
+  const sc = b.add('counter', 200, 440, { w: 4 }, 'SC'), tdec = b.add('decoder', 380, 400, { n: 4 }, 'T decoder');
+  b.w(clk, 'CLK', halt, 'CLK'); b.w(clk, 'CLK', sc, 'CLK');
+  b.w(halt, 1, sc, 'EN'); b.w(halt, 1, tdec, 'EN'); b.w(sc, 'Q', tdec, 'A');
+  const T = (i: number): Sig => [tdec, 'Y' + i];
+  const irs = split(b, 200, 900, 16), opf = b.add('slice', 200, 760, { w: 16, lo: 12, n: 3 }, 'IR(12-14)');
+  const ddec = b.add('decoder', 380, 760, { n: 3 }, 'D decoder');
+  b.w(ir, 'Q', irs, 'Bus'); b.w(ir, 'Q', opf, 'In'); b.w(opf, 'Out', ddec, 'A');
+  const D = (i: number): Sig => [ddec, 'Y' + i], Bt = (i: number): Sig => [irs, i], I: Sig = [irs, 15];
+  const nI = inv(I, 380, 1000), nD7 = inv(D(7), 380, 1080);
+  const acs = split(b, 2440, 40, 16), zero = k(b, 1240, 1300, 16, 0, '0');
+  const acz = b.add('comparator', 1240, 1380, { w: 16 }, 'AC = 0'), drz = b.add('comparator', 1240, 1500, { w: 16 }, 'DR = 0');
+  b.w(ac, 'Q', acs, 'Bus'); b.w(ac, 'Q', acz, 'A'); b.w(zero, 'Q', acz, 'B'); b.w(dr, 'Q', drz, 'A'); b.w(zero, 'Q', drz, 'B');
+  const nAC15 = inv([acs, 15], 1240, 1620);
+
+  // control functions (summary table, lecture notes 3a)
+  const r = and(620, D(7), nI, T(3)), ind = and(620, nD7, I, T(3));
+  const dt = (d: number, t: number) => and(620, D(d), T(t));
+  const d0t4 = dt(0, 4), d1t4 = dt(1, 4), d2t4 = dt(2, 4), d6t4 = dt(6, 4), d0t5 = dt(0, 5), d1t5 = dt(1, 5), d2t5 = dt(2, 5);
+  const d3t4 = dt(3, 4), d4t4 = dt(4, 4), d5t4 = dt(5, 4), d5t5 = dt(5, 5), d6t5 = dt(6, 5), d6t6 = dt(6, 6);
+  const rb = Array.from({ length: 12 }, (_, i) => and(800, r, Bt(i)));
+
+  // common bus: the encoder turns x1..x7 into S2S1S0
+  const enc = b.add('encoder', 1180, 40, { n: 3 }, 'bus select'), bus = mux(b, 1240, 240, 3, 16, 'common bus');
+  const x1 = or('x1 (AR)', d4t4, d5t5), x2 = or('x2 (PC)', T(0), d5t4), x7 = or('x7 (memory read)', T(1), ind, d0t4, d1t4, d2t4, d6t4);
+  const sel: [number, Sig][] = [[1, x1], [2, x2], [3, d6t6], [4, d3t4], [5, T(2)], [7, x7]];
+  sel.forEach(([i, [c, p]]) => b.w(c, p, enc, 'I' + i));
+  b.w(enc, 'Y', bus, 'S'); b.w(ar, 'Q', bus, 'D1'); b.w(pc, 'Q', bus, 'D2'); b.w(dr, 'Q', bus, 'D3');
+  b.w(ac, 'Q', bus, 'D4'); b.w(ir, 'Q', bus, 'D5'); b.w(ram, 'DOUT', bus, 'D7');
+  const bus12 = gate(b, 'and', 1240, 640, 2, 16), m12 = k(b, 1240, 760, 16, 0x0fff, '0FFF'); // AR and PC are 12 bits
+  b.w(bus, 'Y', bus12, 'A'); b.w(m12, 'Q', bus12, 'B');
+
+  const W = (s: Sig, c: string, pin: string) => b.w(s[0], s[1], c, pin);
+  const ldAR = or('LD(AR)', T(0), T(2), ind), ldPC = or('LD(PC)', d4t4, d5t5);
+  const inrPC = or('INR(PC)', T(1), and(800, d6t6, [drz, 'A=B']), and(800, rb[4], nAC15), and(800, rb[3], [acs, 15]),
+    and(800, rb[2], [acz, 'A=B']), and(800, rb[1], [e, 1]));
+  const ldDR = or('LD(DR)', d0t4, d1t4, d2t4, d6t4), wr = or('memory write', d3t4, d5t4, d6t6);
+  const clrSC = or('CLR(SC)', d0t5, d1t5, d2t5, d3t4, d4t4, d5t5, d6t6, dt(7, 3)); // D7T3 = r + p
+  for (const [reg, ld, inr, d] of [[ar, ldAR, d5t4, [bus12, 'Y']], [pc, ldPC, inrPC, [bus12, 'Y']], [dr, ldDR, d6t5, [bus, 'Y']]] as [string, Sig, Sig, Sig][]) {
+    W(d, reg, 'D'); W(ld, reg, 'LD'); W(inr, reg, 'EN'); b.w(clk, 'CLK', reg, 'CLK');
+  }
+  b.w(bus, 'Y', ir, 'D'); W(T(1), ir, 'EN'); b.w(clk, 'CLK', ir, 'CLK');
+  W(clrSC, sc, 'LD'); W(rb[0], halt, 'J');
+  const arA = b.add('slice', 1240, 880, { w: 16, lo: 0, n: 12 }, 'AR(0-11)');
+  b.w(ar, 'Q', arA, 'In'); b.w(arA, 'Out', ram, 'ADDR'); b.w(bus, 'Y', ram, 'DIN'); W(wr, ram, 'WE'); b.w(clk, 'CLK', ram, 'CLK');
+
+  // adder and logic circuit → AC, and the E flip-flop
+  const fAnd = gate(b, 'and', 1760, 40, 2, 16), fAdd = b.add('adder', 1760, 160, { w: 16 }, 'AC + DR');
+  const fCom = not(b, 1760, 300, 16), fInc = b.add('adder', 1760, 380, { w: 16 }, 'AC + 1'), one = k(b, 1640, 480, 1, 1, '1');
+  const shr = merge(b, 1760, 540, 16), shl = merge(b, 1760, 1000, 16);
+  [fAnd, fAdd, fCom, fInc].forEach((f) => b.w(ac, 'Q', f, 'A'));
+  b.w(dr, 'Q', fAnd, 'B'); b.w(dr, 'Q', fAdd, 'B'); b.w(one, 'Q', fInc, 'Cin');
+  for (let i = 0; i < 16; i++) {
+    if (i < 15) b.w(acs, i + 1, shr, i); else b.w(e, 'Q', shr, i);
+    if (i > 0) b.w(acs, i - 1, shl, i); else b.w(e, 'Q', shl, i);
+  }
+  const acm = mux(b, 2020, 300, 3, 16, 'AC source'), acp = b.add('penc', 2020, 40, { n: 3 }, 'AC op');
+  b.w(fAnd, 'Y', acm, 'D0'); b.w(fAdd, 'S', acm, 'D1'); b.w(dr, 'Q', acm, 'D2'); b.w(fCom, 'Y', acm, 'D3');
+  b.w(shr, 'Bus', acm, 'D4'); b.w(shl, 'Bus', acm, 'D5'); b.w(fInc, 'S', acm, 'D7'); // D6 = 0 for CLA
+  [d0t5, d1t5, d2t5, rb[9], rb[7], rb[6], rb[11], rb[5]].forEach(([c, p], i) => b.w(c, p, acp, 'I' + i));
+  b.w(acp, 'Y', acm, 'S'); b.w(acm, 'Y', ac, 'D'); b.w(acp, 'V', ac, 'EN'); b.w(clk, 'CLK', ac, 'CLK');
+  const em = mux(b, 2020, 820, 3, 1, 'E source'), ep = b.add('penc', 2020, 580, { n: 3 }, 'E op');
+  const eOps: [number, Sig][] = [[1, d1t5], [2, rb[10]], [3, rb[8]], [4, rb[7]], [5, rb[6]]];
+  eOps.forEach(([i, [c, p]]) => b.w(c, p, ep, 'I' + i));
+  b.w(e, 'Q', em, 'D0'); b.w(fAdd, 'Cout', em, 'D1'); b.w(e, 1, em, 'D3'); b.w(acs, 0, em, 'D4'); b.w(acs, 15, em, 'D5');
+  b.w(ep, 'Y', em, 'S'); b.w(em, 'Y', e, 'D'); b.w(clk, 'CLK', e, 'CLK');
+
+  // a mirror of memory with its own address while not writing, so any word can be watched
+  // shortcut: during a write state the watch display briefly shows M[AR]; a second RAM read port would remove that.
+  const wm = mux(b, 1240, 1000, 1, 12, 'watch / AR'), shadow = b.add('ram', 1500, 1060, { a: 12, w: 16, data: prog.mem }, 'memory copy (watch)');
+  b.w(wa, 'Q', wm, 'D0'); b.w(arA, 'Out', wm, 'D1'); W(wr, wm, 'S');
+  b.w(wm, 'Y', shadow, 'ADDR'); b.w(bus, 'Y', shadow, 'DIN'); W(wr, shadow, 'WE'); b.w(clk, 'CLK', shadow, 'CLK');
+
+  const shows: [string, string | number, string, number][] = [[ar, 'Q', 'AR', 16], [pc, 'Q', 'PC', 16], [dr, 'Q', 'DR', 16], [ir, 'Q', 'IR', 16],
+    [ac, 'Q', 'AC', 16], [bus, 'Y', 'BUS', 16], [sc, 'Q', 'SC', 4], [shadow, 'DOUT', 'M[watch]', 16]];
+  shows.forEach(([c, p, n, w], i) => b.w(c, p, hx(b, n, 2700, 40 + i * 90, w), 'A'));
+  b.w(e, 'Q', led(b, 'E', 2700, 780), 'A'); b.w(halt, 'Q', led(b, 'HALTED', 2700, 860), 'A');
+  b.probe(clk, 0, 'CLK'); b.probe(sc, 0, 'SC'); b.probe(pc, 0, 'PC'); b.probe(ac, 0, 'AC');
+  return b.circuit();
+}
+
 const F = 'Computer Architecture';
-const t = (id: string, name: string, tag: string, desc: string, build: () => Circuit): Template => ({ id: 'ca-' + id, name, tag, desc, folder: F, build });
+// the ArchLab module that teaches each topic (its #/<module> route)
+const LEARN: Record<string, string> = { Algebra: 'logic', Combinational: 'logic', Sequential: 'digital', Memory: 'digital', RTL: 'digital', Bus: 'digital', Arithmetic: 'digital', 'Basic Computer': 'cpu', Assembly: 'cpu' };
+const t = (id: string, name: string, tag: string, desc: string, build: () => Circuit): Template => ({ id: 'ca-' + id, name, tag, desc, folder: F, build, learn: LEARN[tag] && '#/' + LEARN[tag] });
 export const ARCH_TEMPLATES: Template[] = [
   t('laws', 'Boolean Laws (De Morgan, distributive …)', 'Algebra', 'Each law is built twice (left- and right-hand side); the paired LEDs always agree for every A, B, C. Use Truth table to prove it.', tBoolLaws),
   t('alg1a', "Example 1a: simplify A'B + ABC' + ABC", 'Algebra', 'The three-term expression and its simplified form B give the same LED for all inputs.', tAlg1a),
@@ -881,4 +1082,12 @@ export const ARCH_TEMPLATES: Template[] = [
   t('rtl8', 'RTL Example 8: x,y select (R1−R2, R1, −2−R2, −1)', 'RTL', 'xy\': R3←R1−R2 ... : two muxes choose 1…1 or the operand, Cin = x\' + y.', tRtl8),
   t('clk5', 'Clock-count Example: R1 ← R1 − (R1 − 1) = 1', 'RTL', 'Five timing steps T0–T4 (A←R1; B←1…1; R2←A+B; B←R2\'; R1←A+B+1). Pulse RESET, press INIT once to load R1, then count the clocks.', tClockCount),
   t('rtl9', 'RTL Example: R1 / R2 / R3 with T', 'RTL', 'T\': R1 ← R2.  T: if R1=0 then R3 ← R2 − R3 else R3 ← R1 − R3.', tRtl9),
+  t('mbus', 'Basic Computer: Common Bus (S2S1S0)', 'Basic Computer', 'Seven registers and memory share one 16-bit bus through an 8:1 mux. S2S1S0 = 001 AR · 010 PC · 011 DR · 100 AC · 101 IR · 110 TR · 111 Memory, 000 nothing.', tManoBus),
+  t('mctl', 'Basic Computer: Control Unit timing (SC, T0–T15, D0–D7)', 'Basic Computer', 'The 4-bit sequence counter drives a 4×16 decoder (T0…T15); IR(12-14) drives a 3×8 decoder (D0…D7), IR(15) is I. IR = 3000 (STA) so D3T4 clears SC: T0 T1 T2 T3 T4 T0 … as in the timing diagram — open the waveform viewer.', tManoControl),
+  t('marc', 'Basic Computer: AR control gates', 'Basic Computer', 'LD(AR) = R\'T0 + R\'T2 + D7\'IT3, CLR(AR) = RT0, INR(AR) = D5T4, driving a 12-bit AR that loads the bus value on the clock.', tManoArCtl),
+  t('mien', 'Basic Computer: IEN flip-flop control', 'Basic Computer', 'p = D7IT3. ION (pB7) sets IEN through J, IOF (pB6) or the interrupt cycle RT2 clear it through K.', tManoIen),
+  t('macc', 'Basic Computer: AC control gates', 'Basic Computer', 'AND D0T5 · ADD D1T5 · DR D2T5 · INPR pB11 · COM rB9 · SHR rB7 · SHL rB6 drive LD(AC); INC rB5 drives INR, CLA rB11 drives CLR.', tManoAcCtl),
+  ...MANO_EXAMPLES.map((p) => t('mano-' + p.id, (p.id === 'ex10' ? 'Basic Computer ' : 'Basic Computer program: ') + p.name, 'Assembly',
+    `${p.desc} Runs on Mano's Basic Computer (memory-reference and register-reference instructions, no I/O or interrupt). Memory is preloaded with the assembled program; M[watch] shows any word. HALTED lights at HLT; the toolbar Reset reloads the program and runs it again.`,
+    () => tBasicComputer(p.src, p.watch[0], p.freq))),
 ];

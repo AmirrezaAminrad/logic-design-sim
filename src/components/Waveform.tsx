@@ -6,6 +6,7 @@ import { hex, pinsOf, TYPES } from '../lib/defs';
 import { THEMES } from '../lib/theme';
 import { uid } from '../lib/types';
 import type { Probe } from '../lib/types';
+import { useLang } from '../lib/lang';
 
 const COLORS = ['#34d399', '#38bdf8', '#fbbf24', '#f472b6', '#a78bfa', '#fb923c', '#2dd4bf', '#f87171'];
 const ROW = 42, HEAD = 22;
@@ -16,6 +17,7 @@ export default function Waveform() {
   const mode = useStore((s) => s.mode);
   const th = THEMES[useStore((s) => s.theme)];
   const [px, setPx] = useState(16);
+  const { t, ts } = useLang();
   const sc = useRef<HTMLDivElement>(null);
   const probes = circuit.probes;
   const samples = engine.rec.slice(-2000);
@@ -35,11 +37,11 @@ export default function Waveform() {
     const st = useStore.getState();
     const list: Probe[] = [];
     for (const c of circuit.comps) {
-      const t = TYPES[c.type];
-      if (!t) continue;
-      const label = c.name || t.label;
+      const ty = TYPES[c.type];
+      if (!ty) continue;
+      const label = c.name || ty.label;
       if (['switch', 'button', 'numin', 'clock'].includes(c.type)) list.push({ id: uid('p'), comp: c.id, pin: 0, kind: 'out', label });
-      else if (t.sink && c.type !== 'seg7') list.push({ id: uid('p'), comp: c.id, pin: 0, kind: 'in', label });
+      else if (ty.sink && c.type !== 'seg7') list.push({ id: uid('p'), comp: c.id, pin: 0, kind: 'in', label });
     }
     const existing = new Set(probes.map((p) => `${p.comp}.${p.pin}.${p.kind}`));
     st.setProbes([...probes, ...list.filter((p) => !existing.has(`${p.comp}.${p.pin}.${p.kind}`))]);
@@ -53,19 +55,19 @@ export default function Waveform() {
   return (
     <div className="h-full flex flex-col" style={{ background: 'var(--panel)', borderTop: '1px solid var(--border)' }}>
       <div className="flex items-center gap-3 px-3 py-1.5 text-xs overflow-x-auto no-scrollbar whitespace-nowrap shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
-        <b className="text-sm shrink-0">Timing diagram</b>
-        <span className="hidden md:inline shrink-0" style={{ color: 'var(--muted)' }}>{mode === 'delay' ? 'x-axis: ticks (ns)' : 'x-axis: simulation events (each clock edge / input change)'}</span>
+        <b className="text-sm shrink-0">{t("Timing diagram")}</b>
+        <span className="hidden md:inline shrink-0" style={{ color: 'var(--muted)' }}>{mode === 'delay' ? t("x-axis: ticks (ns)") : t("x-axis: simulation events (each clock edge / input change)")}</span>
         <div className="flex-1" />
-        <button className="chip" onClick={autoAdd}><Wand2 size={11} /> Add all I/O</button>
-        <label className="flex items-center gap-1.5 shrink-0">Zoom
+        <button className="chip" onClick={autoAdd}><Wand2 size={11} /> {t("Add all I/O")}</button>
+        <label className="flex items-center gap-1.5 shrink-0">{t("Zoom")}
           <input type="range" min={6} max={48} value={px} onChange={(e) => setPx(+e.target.value)} />
         </label>
-        <button className="chip" onClick={() => { engine.rec = []; useStore.getState().bump(); }}><Trash2 size={11} /> Clear</button>
-        <button className="icon-btn" onClick={() => useStore.getState().patch({ showWave: false })}><X size={14} /></button>
+        <button className="chip" onClick={() => { engine.rec = []; useStore.getState().bump(); }}><Trash2 size={11} /> {t("Clear")}</button>
+        <button className="icon-btn" aria-label={ts("Close")} title={ts("Close")} onClick={() => useStore.getState().patch({ showWave: false })}><X size={14} /></button>
       </div>
       {probes.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-sm text-center px-4" style={{ color: 'var(--muted)' }}>
-          Select a component and use “Add to waveform” in the Properties panel — or press “Add all I/O”.
+          {t("Select a component and use “Add to waveform” in the Properties panel — or press “Add all I/O”.")}
         </div>
       ) : (
         <div className="flex-1 flex min-h-0">
@@ -73,7 +75,7 @@ export default function Waveform() {
             {probes.map((p, i) => (
               <div key={p.id} className="flex items-center justify-between px-2 text-xs" style={{ height: ROW, color: COLORS[i % COLORS.length] }}>
                 <span className="truncate font-medium">{p.label}{widthOf(p) > 1 ? `[${widthOf(p)}]` : ''}</span>
-                <button className="opacity-50 hover:opacity-100" onClick={() => useStore.getState().removeProbe(p.id)}><X size={12} /></button>
+                <button className="opacity-50 hover:opacity-100" aria-label={ts("Remove from waveform")} title={ts("Remove from waveform")} onClick={() => useStore.getState().removeProbe(p.id)}><X size={12} /></button>
               </div>
             ))}
           </div>

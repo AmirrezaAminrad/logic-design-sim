@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Engine } from '../engine';
 import { ARCH_TEMPLATES, MUX8_F_MINTERMS } from '../arch-examples';
 import type { Circuit } from '../types';
+import { assembleMano, MANO_EXAMPLES } from '../mano';
 
 function load(id: string) {
   const c: Circuit = ARCH_TEMPLATES.find((t) => t.id === 'ca-' + id)!.build();
@@ -374,6 +375,66 @@ describe('arch examples', () => {
     for (let m = 0; m < 16; m++) {
       ['A', 'B', 'C', 'D'].forEach((v, i) => k.set(v, (m >> (3 - i)) & 1));
       expect(k.sink('F = Σm(0,2,5,8,9,12,13,14,15)')).toBe(MUX8_F_MINTERMS.includes(m) ? 1 : 0);
+    }
+  });
+});
+
+describe('Mano Basic Computer (lecture notes 3a / 4)', () => {
+  it('assembles the add program to the slide\'s hex listing', () => {
+    const p = assembleMano(MANO_EXAMPLES.find((x) => x.id === 'add')!.src);
+    expect(p.mem).toEqual([0x2004, 0x1005, 0x3006, 0x7001, 0x0053, 0xffe9, 0x0000]);
+    expect(() => assembleMano('FOO 3')).toThrow(/unknown instruction/);
+    expect(assembleMano(MANO_EXAMPLES.find((x) => x.id === 'sub')!.src).labels).toMatchObject({ X: 0x107, Y: 0x108, SH4: 0x109 });
+  });
+
+  /** Run a program until HLT; returns memory and register readers. */
+  function run(id: string, maxCycles = 6000) {
+    const t = load('mano-' + id);
+    const ram = t.c.comps.find((x) => x.type === 'ram' && x.name === 'Memory 4096×16')!;
+    let n = 0;
+    while (!t.e.stOf(t.by('HALT').id).q && n++ < maxCycles) t.cycle();
+    expect(n, id + ' halts').toBeLessThan(maxCycles);
+    const p = assembleMano(MANO_EXAMPLES.find((x) => x.id === id)!.src);
+    const m = (l: string) => t.e.stOf(ram.id).mem[p.labels[l]] ?? 0;
+    const q = (n: string) => t.e.stOf(t.by(n).id).q;
+    return { m, q, t };
+  }
+
+  it('every program reaches its expected answers on the gate-level computer', () => {
+    // the same `expect` table is checked on ArchLab's behavioural machine
+    for (const p of MANO_EXAMPLES) {
+      expect(Object.keys(p.expect).length, p.id).toBeGreaterThan(0);
+      const r = run(p.id);
+      for (const [sym, v] of Object.entries(p.expect)) expect(r.m(sym), `${p.id} ${sym}`).toBe(v);
+    }
+    const x = run('ex10'); expect([x.q('AC'), x.q('E'), x.q('DR')]).toEqual([0x0a62, 1, 0x8b9f]);
+  });
+
+  it('the watch display shows the watched word', () => {
+    const { t } = run('add');
+    expect(t.sink('M[watch]')).toBe(0x003c);
+  });
+
+  it('control unit clears SC at D3T4', () => {
+    const t = load('mctl');
+    const seen: number[] = [];
+    for (let i = 0; i < 7; i++) { seen.push(t.e.stOf(t.by('SC').id).q); t.cycle(); }
+    expect(seen).toEqual([0, 1, 2, 3, 4, 0, 1]);
+  });
+});
+
+describe('Mano Basic Computer reset', () => {
+  it('the toolbar reset reloads memory so a loop program reruns to the same answer', () => {
+    const t = load('mano-mul');
+    const ram = t.c.comps.find((x) => x.name === 'Memory 4096×16')!;
+    const P = assembleMano(MANO_EXAMPLES.find((x) => x.id === 'mul')!.src).labels.P;
+    for (let pass = 0; pass < 2; pass++) {
+      let n = 0;
+      while (!t.e.stOf(t.by('HALT').id).q && n++ < 2000) t.cycle();
+      expect(n, 'halts').toBeLessThan(2000);
+      expect(t.e.stOf(ram.id).mem[P]).toBe(0x00a5);
+      t.e.reset();
+      expect(t.e.stOf(ram.id).mem[P]).toBe(0); // program reloaded, product cleared
     }
   });
 });

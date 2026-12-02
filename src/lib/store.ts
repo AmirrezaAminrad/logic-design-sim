@@ -3,10 +3,12 @@ import type { Circuit, Comp, ICDef, Probe, Wire } from './types';
 import { emptyCircuit, uid } from './types';
 import { TYPES, newComp, pinsOf } from './defs';
 import { bbox, layoutOf, snap } from './geometry';
+import { tf } from './tr';
 import { engine } from './engine';
 import { packageSelection } from './ic';
 import { breakDown, customize, isBreakable } from './breakdown';
 import { TEMPLATES } from './templates';
+import { ARCH_TEMPLATES } from './arch-examples';
 
 export type Dialog = null | 'files' | 'templates' | 'asm' | 'tt' | 'pkg' | 'help';
 export interface Sel { comps: string[]; wires: string[] }
@@ -74,6 +76,10 @@ interface State {
   paste: () => void;
   selectAll: () => void;
   loadCircuit: (c: Circuit, name?: string) => void;
+  /** load an example by template id (e.g. 'ca-mano-add'); false when there is none */
+  openExample: (id: string) => boolean;
+  /** where example cards link to the lesson; a host that is ArchLab itself sets '' so links stay in-page */
+  archLabUrl: string;
   newCircuit: () => void;
   fit: () => void;
   zoomBy: (f: number) => void;
@@ -176,6 +182,7 @@ export const useStore = create<State>()((set, get) => {
   clip: null,
   ver: 0,
   struct: 0,
+  archLabUrl: 'https://amirrezaaminrad.github.io/computer-architecture/',
   theme: (localStorage.getItem('lds.theme') as 'dark' | 'light') || 'dark',
   running: true,
   mode: 'instant',
@@ -209,7 +216,7 @@ export const useStore = create<State>()((set, get) => {
       // an IC may not (transitively) contain itself: refuse instances of any def whose editor is open
       for (let e = editing; e; e = e.parent) {
         if (containsDef(circuit.defs, props?.def, e.defId)) {
-          get().toast("That IC can't be placed inside itself — it would contain itself.");
+          get().toast(tf("That IC can't be placed inside itself — it would contain itself."));
           return '';
         }
       }
@@ -273,7 +280,7 @@ export const useStore = create<State>()((set, get) => {
         n: 0,
       },
     });
-    get().toast(`Copied ${sel.comps.length} component(s)`);
+    get().toast(tf("Copied {n} component(s)", { n: sel.comps.length }));
   },
   cut: () => { get().copy(); get().deleteSel(); },
   paste: () => {
@@ -295,6 +302,11 @@ export const useStore = create<State>()((set, get) => {
     set({ circuit: normalize(c), sel: { comps: [], wires: [] }, circuitName: name ?? get().circuitName, editing: null });
     engine.reset();
     get().fit();
+  },
+  openExample: (id) => {
+    const tp = [...TEMPLATES, ...ARCH_TEMPLATES].find((x) => x.id === id);
+    if (tp) get().loadCircuit(tp.build(), tp.name);
+    return !!tp;
   },
   newCircuit: () => get().loadCircuit(emptyCircuit(), 'Untitled'),
   fit: () => {
@@ -318,36 +330,39 @@ export const useStore = create<State>()((set, get) => {
   pack: (name) => {
     const { circuit, sel } = get();
     const r = packageSelection(circuit, sel.comps, name);
-    if (!r.circuit) { get().toast(r.error ?? 'Could not package'); return false; }
+    if (!r.circuit) { get().toast(r.error ?? tf("Could not package")); return false; }
     get().commit(() => r.circuit!);
     const ic = r.circuit.comps[r.circuit.comps.length - 1];
     set({ sel: { comps: [ic.id], wires: [] } });
-    get().toast(`Created IC "${name}" — it is now in the palette under Custom ICs`);
+    get().toast(tf("Created IC \"{name}\" — it is now in the palette under Custom ICs", { name }));
     return true;
   },
   breakdown: () => {
     const { circuit, sel } = get();
     const r = breakDown(circuit, sel.comps);
-    if (r.error || !r.circuit) { get().toast(r.error ?? 'Could not break down'); return false; }
+    if (r.error || !r.circuit) { get().toast(r.error ?? tf("Could not break down")); return false; }
     get().commit(() => r.circuit!);
     // the originals are gone: select what replaced them so the block can be moved as one
     set({ sel: { comps: r.placed, wires: [] } });
     const n = r.broken.length;
-    get().toast(n === 1 ? `Broke ${r.broken[0]} into ${r.total} component${r.total === 1 ? '' : 's'} — its internals are now on the canvas` : `Broke ${n} components into ${r.total} components`);
+    const p = { name: r.broken[0], total: r.total, n };
+    get().toast(n === 1
+      ? r.total === 1 ? tf("Broke {name} into {total} component — its internals are now on the canvas", p) : tf("Broke {name} into {total} components — its internals are now on the canvas", p)
+      : tf("Broke {n} components into {total} components", p));
     return true;
   },
   editInternals: (id) => {
     const { circuit, sel } = get();
     const cid = id ?? (sel.comps.length === 1 ? sel.comps[0] : '');
     const comp = circuit.comps.find((x) => x.id === cid);
-    if (!comp || !isBreakable(comp, circuit.defs)) { get().toast('Select a single IC or complex part to edit its internals.'); return false; }
+    if (!comp || !isBreakable(comp, circuit.defs)) { get().toast(tf("Select a single IC or complex part to edit its internals.")); return false; }
     if (comp.type === 'ic') { get().enterEdit(comp.props.def); return true; }
     // a built-in part becomes a custom IC (undoable), then its new definition opens in the editor
     const r = customize(circuit, comp.id);
-    if (!r.circuit || !r.defId) { get().toast(r.error ?? 'Could not convert'); return false; }
+    if (!r.circuit || !r.defId) { get().toast(r.error ?? tf("Could not convert")); return false; }
     get().commit(() => r.circuit!);
     get().enterEdit(r.defId);
-    get().toast(`"${r.name}" is now a custom IC — edit its gates here, then press Done`);
+    get().toast(tf("\"{name}\" is now a custom IC — edit its gates here, then press Done", { name: r.name ?? '' }));
     return true;
   },
   addProbe: (comp, pin, kind, label) => {
@@ -369,7 +384,7 @@ export const useStore = create<State>()((set, get) => {
     const def = circuit.defs[defId];
     if (!def) return;
     for (let e = editing; e; e = e.parent) {
-      if (e.defId === defId) { get().toast('That IC is already open in the editor.'); return; }
+      if (e.defId === defId) { get().toast(tf("That IC is already open in the editor.")); return; }
     }
     // entering/leaving the editor is a mode switch, not an undoable edit: the outer history is stashed and restored
     set({
@@ -413,7 +428,7 @@ useStore.subscribe((s, p) => {
       useStore.setState((st) => ({ ver: st.ver + 1, struct: st.struct + 1 }));
       if (engine.truncated && !lastTruncated) {
         lastTruncated = true;
-        useStore.getState().toast('Warning: custom ICs nested more than 8 levels deep are not simulated.');
+        useStore.getState().toast(tf("Warning: custom ICs nested more than 8 levels deep are not simulated."));
       } else if (!engine.truncated) lastTruncated = false;
     }
     clearTimeout(saveTimer);

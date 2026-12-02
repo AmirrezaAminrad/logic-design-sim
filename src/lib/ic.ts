@@ -2,6 +2,7 @@ import type { Circuit, Comp, ICDef, ICPinDef, Wire } from './types';
 import { uid } from './types';
 import { TYPES, pinsOf } from './defs';
 import { snap } from './geometry';
+import { tf } from './tr';
 
 interface PinSpec { pinId: string; label: string; w: number; y: number; ext?: Wire; extWires?: Wire[] }
 
@@ -15,7 +16,7 @@ interface PinSpec { pinId: string; label: string; w: number; y: number; ext?: Wi
 export function packageSelection(c: Circuit, ids: string[], name: string): { circuit?: Circuit; def?: ICDef; error?: string } {
   const sel = new Set(ids);
   const comps = c.comps.filter((x) => sel.has(x.id) && x.type !== 'pin_in' && x.type !== 'pin_out');
-  if (!comps.length) return { error: 'Select the components you want to package first.' };
+  if (!comps.length) return { error: tf("Select the components you want to package first.") };
   const set = new Set(comps.map((x) => x.id));
   const innerWires: Wire[] = c.wires.filter((w) => set.has(w.from.c) && set.has(w.to.c)).map((w) => ({ ...w }));
   const innerComps: Comp[] = [];
@@ -60,7 +61,7 @@ export function packageSelection(c: Circuit, ids: string[], name: string): { cir
       outputs.push({ pinId: pid, label: p.name, w: p.w, y: comp.y + k * 0.1, extWires: ext });
     });
   }
-  if (!inputs.length && !outputs.length) return { error: 'The selection has no inputs or outputs to expose.' };
+  if (!inputs.length && !outputs.length) return { error: tf("The selection has no inputs or outputs to expose.") };
 
   const dedupe = (list: PinSpec[]): ICPinDef[] => {
     const seen: Record<string, number> = {};

@@ -461,7 +461,8 @@ function tRipple(): Circuit {
   return b.circuit();
 }
 
-export interface Template { id: string; name: string; desc: string; tag: string; folder?: string; build: () => Circuit }
+/** learn: ArchLab route (e.g. '#/cpu') of the lesson behind this example */
+export interface Template { id: string; name: string; desc: string; tag: string; folder?: string; learn?: string; build: () => Circuit }
 export const TEMPLATES: Template[] = [
   { id: 'ha', name: 'Half Adder', tag: 'Combinational', desc: 'XOR gives the sum bit, AND gives the carry. Click the switches and watch the wires.', build: tHalfAdder },
   { id: 'fa', name: 'Full Adder', tag: 'Combinational', desc: 'Two half-adder ICs plus an OR gate — a hierarchy built with the "Package IC" feature.', build: tFullAdder },

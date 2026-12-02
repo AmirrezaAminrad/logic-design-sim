@@ -1,5 +1,6 @@
 // Assembler for the toy 16-bit CPU.
 // Instruction word: [15:12] opcode | [11:10] rd | [9:8] rs | [7:0] imm8
+import { tf } from './tr';
 
 export interface AsmResult {
   words: number[];
@@ -183,7 +184,7 @@ export function assemble(src: string): AsmResult {
     if (!t) return;
     const m = t.match(/^([A-Za-z_]\w*):\s*(.*)$/);
     if (m) {
-      if (labels[m[1].toLowerCase()] !== undefined) errors.push(`Line ${idx + 1}: duplicate label "${m[1]}"`);
+      if (labels[m[1].toLowerCase()] !== undefined) errors.push(tf("Line {n}: duplicate label \"{s}\"", { n: idx + 1, s: m[1] }));
       labels[m[1].toLowerCase()] = lines.length;
       t = m[2].trim();
       if (!t) return;
@@ -196,24 +197,24 @@ export function assemble(src: string): AsmResult {
 
   const reg = (s: string | undefined, n: number): number => {
     const m = s?.match(/^[rR]([0-3])$/);
-    if (!m) { errors.push(`Line ${n}: expected register R0–R3, got "${s ?? ''}"`); return 0; }
+    if (!m) { errors.push(tf("Line {n}: expected register R0–R3, got \"{s}\"", { n, s: s ?? '' })); return 0; }
     return +m[1];
   };
   const memReg = (s: string | undefined, n: number): number => {
     const m = s?.match(/^\[\s*([rR][0-3])\s*\]$/);
-    if (!m) { errors.push(`Line ${n}: expected [rs] — a register in square brackets — got "${s ?? ''}"`); return 0; }
+    if (!m) { errors.push(tf("Line {n}: expected [rs] — a register in square brackets — got \"{s}\"", { n, s: s ?? '' })); return 0; }
     return +m[1][1];
   };
   const val = (s: string | undefined, n: number): number => {
-    if (s === undefined) { errors.push(`Line ${n}: missing operand`); return 0; }
+    if (s === undefined) { errors.push(tf("Line {n}: missing operand", { n })); return 0; }
     const l = labels[s.toLowerCase()];
     if (l !== undefined) return l;
     let v = NaN;
     if (/^-?\d+$/.test(s)) v = parseInt(s, 10);
     else if (/^0x[0-9a-f]+$/i.test(s)) v = parseInt(s, 16);
     else if (/^0b[01]+$/i.test(s)) v = parseInt(s.slice(2), 2);
-    if (isNaN(v)) { errors.push(`Line ${n}: unknown value or label "${s}"`); return 0; }
-    if (v < -128 || v > 255) errors.push(`Line ${n}: immediate ${v} does not fit in 8 bits`);
+    if (isNaN(v)) { errors.push(tf("Line {n}: unknown value or label \"{s}\"", { n, s })); return 0; }
+    if (v < -128 || v > 255) errors.push(tf("Line {n}: immediate {v} does not fit in 8 bits", { n, v }));
     return v & 0xff;
   };
 
@@ -221,10 +222,10 @@ export function assemble(src: string): AsmResult {
   const listing: AsmResult['listing'] = [];
   lines.forEach((l, addr) => {
     const d = OPCODES[l.mn];
-    if (!d) { errors.push(`Line ${l.n}: unknown instruction "${l.mn}"`); words.push(0); return; }
+    if (!d) { errors.push(tf("Line {n}: unknown instruction \"{s}\"", { n: l.n, s: l.mn })); words.push(0); return; }
     let rd = 0, rs = 0, imm = 0;
     const need = { none: 0, rd_imm: 2, rd_rs: 2, rd: 1, imm: 1, rd_target: 2, rd_pRs: 2 }[d.fmt];
-    if (l.args.length !== need) errors.push(`Line ${l.n}: ${l.mn} takes ${need} operand(s)`);
+    if (l.args.length !== need) errors.push(tf("Line {n}: {s} takes {need} operand(s)", { n: l.n, s: l.mn, need }));
     switch (d.fmt) {
       case 'rd_imm': case 'rd_target': rd = reg(l.args[0], l.n); imm = val(l.args[1], l.n); break;
       case 'rd_rs': rd = reg(l.args[0], l.n); rs = reg(l.args[1], l.n); break;

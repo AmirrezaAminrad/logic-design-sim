@@ -210,3 +210,12 @@ describe('edit IC internals (store)', () => {
     expect(st().circuit.defs[defId].comps.some((x) => x.type === 'xor')).toBe(true);
   });
 });
+
+describe('openExample (ArchLab cross-link)', () => {
+  it('loads an example by template id and refuses unknown ids', () => {
+    expect(useStore.getState().openExample('ca-mano-add')).toBe(true);
+    expect(useStore.getState().circuitName).toBe('Basic Computer program: Add two numbers (83 + −23)');
+    expect(useStore.getState().openExample('nope')).toBe(false);
+    expect(useStore.getState().circuitName).toBe('Basic Computer program: Add two numbers (83 + −23)');
+  });
+});

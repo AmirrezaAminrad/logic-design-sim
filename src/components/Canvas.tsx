@@ -9,6 +9,7 @@ import type { Layout, PinPos } from '../lib/geometry';
 import { THEMES } from '../lib/theme';
 import { isBreakable } from '../lib/breakdown';
 import ComponentView from './ComponentView';
+import { useLang } from '../lib/lang';
 
 type Drag =
   | { k: 'pan'; sx: number; sy: number; vx: number; vy: number; moved: boolean; tap: boolean }
@@ -22,6 +23,8 @@ interface Gesture { d0: number; k0: number; mx0: number; my0: number; vx: number
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export default function Canvas() {
+  const { t, ts, tf, isFa } = useLang();
+  const textDir = isFa ? 'rtl' : undefined;
   const circuit = useStore((s) => s.circuit);
   const sel = useStore((s) => s.sel);
   const view = useStore((s) => s.view);
@@ -355,7 +358,7 @@ export default function Canvas() {
   const minor = G * view.k;
   const major = G * 5 * view.k;
   const minorOpacity = Math.max(0, Math.min(1, (minor - 7) / 7));
-  const status = mode === 'delay' ? `t = ${engine.time} ns` : `${engine.stamp} sim events`;
+  const status = mode === 'delay' ? `t = ${engine.time} ns` : tf("{n} sim events", { n: engine.stamp });
 
   // ---------- selection actions for touch screens (no keyboard) ----------
   const selComps = circuit.comps.filter((c) => sel.comps.includes(c.id));
@@ -422,8 +425,8 @@ export default function Canvas() {
       {!circuit.comps.length && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none px-6">
           <div className="text-center" style={{ color: 'var(--muted)' }}>
-            <div className="text-lg font-semibold">Empty canvas</div>
-            <div className="text-sm mt-1">Add parts from the palette, or load an example from <b>Examples</b>.</div>
+            <div className="text-lg font-semibold">{t("Empty canvas")}</div>
+            <div className="text-sm mt-1" dir={isFa ? 'rtl' : undefined}>{isFa ? t("Add parts from the palette, or load an example from Examples.") : <>Add parts from the palette, or load an example from <b>Examples</b>.</>}</div>
           </div>
         </div>
       )}
@@ -431,9 +434,9 @@ export default function Canvas() {
       {/* top overlays: IC-editing banner and critical-path box share one column so they can never overlap */}
       <div className="absolute inset-x-2 top-2 flex flex-col items-center gap-2 pointer-events-none z-10">
         {editing && (
-          <div className="pointer-events-auto max-w-full flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg shadow-lg" style={{ background: 'var(--panel2)', border: '1px solid #d946ef', color: 'var(--text)' }}>
-            <span className="shrink-0" style={{ color: '#d946ef' }}>Editing IC</span>
-            <span className="flex items-center gap-0.5 min-w-0 font-bold truncate">
+          <div dir={textDir} className="pointer-events-auto max-w-full flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg shadow-lg" style={{ background: 'var(--panel2)', border: '1px solid #d946ef', color: 'var(--text)' }}>
+            <span className="shrink-0" style={{ color: '#d946ef' }}>{t("Editing IC")}</span>
+            <span className="flex items-center gap-0.5 min-w-0 font-bold truncate" dir="ltr">
               {crumbs.map((c, i) => (
                 <span key={i} className="flex items-center gap-0.5 min-w-0">
                   {i > 0 && <ChevronRight size={11} className="shrink-0 opacity-60" />}
@@ -441,27 +444,27 @@ export default function Canvas() {
                 </span>
               ))}
             </span>
-            <span className="hidden md:inline shrink-0" style={{ color: 'var(--muted)' }}>changes apply to every instance</span>
-            <button className="btn shrink-0" onClick={() => useStore.getState().exitEdit()}>Done</button>
+            <span className="hidden md:inline shrink-0" style={{ color: 'var(--muted)' }}>{t("changes apply to every instance")}</span>
+            <button className="btn shrink-0" onClick={() => useStore.getState().exitEdit()}>{t("Done")}</button>
           </div>
         )}
         {showCrit && (
-          <div className="pointer-events-auto self-stretch sm:self-end sm:max-w-xs text-xs p-3 rounded-lg shadow-lg" style={{ background: 'var(--panel)', border: '1px solid ' + th.crit, color: 'var(--text)' }}>
-            <div className="font-semibold mb-1" style={{ color: th.crit }}>Critical path</div>
+          <div dir={textDir} className="pointer-events-auto self-stretch sm:self-end sm:max-w-xs text-xs p-3 rounded-lg shadow-lg" style={{ background: 'var(--panel)', border: '1px solid ' + th.crit, color: 'var(--text)' }}>
+            <div className="font-semibold mb-1" style={{ color: th.crit }}>{t("Critical path")}</div>
             {crit ? (
               <>
                 <div>
-                  Longest delay: <b>{crit.delay} ns</b> → max clock ≈ <b>{crit.delay ? (1000 / crit.delay).toFixed(1) : '∞'} MHz</b>
+                  {t("Longest delay:")} <b>{crit.delay} ns</b> → {t("max clock ≈")} <b>{crit.delay ? (1000 / crit.delay).toFixed(1) : '∞'} MHz</b>
                 </div>
-                <div className="mt-1 opacity-80 leading-snug line-clamp-4">
+                <div className="mt-1 opacity-80 leading-snug line-clamp-4" dir="ltr">
                   {crit.tops.map((id) => {
                     const c = compMap.get(id);
-                    return c ? c.name || (c.type === 'ic' ? circuit.defs[c.props.def]?.name : TYPES[c.type]?.label) : id;
+                    return c ? c.name || (c.type === 'ic' ? circuit.defs[c.props.def]?.name : ts(TYPES[c.type]?.label ?? '')) : id;
                   }).join(' → ')}
                 </div>
-                {crit.loops && <div className="mt-1 text-amber-400">Feedback loops were ignored.</div>}
+                {crit.loops && <div className="mt-1 text-amber-400">{t("Feedback loops were ignored.")}</div>}
               </>
-            ) : <div>No paths.</div>}
+            ) : <div>{t("No paths.")}</div>}
           </div>
         )}
       </div>
@@ -470,25 +473,25 @@ export default function Canvas() {
         <span>{Math.round(view.k * 100)}%</span>
         <span>·</span>
         <span className="flex items-center gap-1 whitespace-nowrap"><Timer size={11} />{status}</span>
-        {engine.unstable && <span className="flex items-center gap-1 text-amber-400"><AlertTriangle size={12} /><span className="hidden sm:inline"> circuit does not settle (oscillating feedback)</span></span>}
+        {engine.unstable && <span className="flex items-center gap-1 text-amber-400"><AlertTriangle size={12} /><span className="hidden sm:inline"> {t("circuit does not settle (oscillating feedback)")}</span></span>}
       </div>
 
       <div className="absolute right-2 bottom-2 sm:right-3 sm:bottom-3 flex flex-col gap-1">
-        <button className="icon-btn" title="Zoom in" aria-label="Zoom in" onClick={() => useStore.getState().zoomBy(1.25)}><Plus size={15} /></button>
-        <button className="icon-btn" title="Zoom out" aria-label="Zoom out" onClick={() => useStore.getState().zoomBy(0.8)}><Minus size={15} /></button>
-        <button className="icon-btn" title="Fit to screen" aria-label="Fit to screen" onClick={() => useStore.getState().fit()}><Maximize size={15} /></button>
+        <button className="icon-btn" title={ts("Zoom in")} aria-label={ts("Zoom in")} onClick={() => useStore.getState().zoomBy(1.25)}><Plus size={15} /></button>
+        <button className="icon-btn" title={ts("Zoom out")} aria-label={ts("Zoom out")} onClick={() => useStore.getState().zoomBy(0.8)}><Minus size={15} /></button>
+        <button className="icon-btn" title={ts("Fit to screen")} aria-label={ts("Fit to screen")} onClick={() => useStore.getState().fit()}><Maximize size={15} /></button>
       </div>
 
       {/* touch screens have no Delete / R / B keys: the common actions live here */}
       {hasSel && (
         <div className="lg:hidden absolute left-2 right-14 bottom-11 flex justify-center pointer-events-none z-10">
           <div className="pointer-events-auto flex items-center gap-1 p-1 rounded-xl shadow-xl max-w-full overflow-x-auto no-scrollbar" style={{ background: 'var(--panel2)', border: '1px solid var(--border)' }}>
-            {selComps.length > 0 && <button className="btn sq" title="Rotate" aria-label="Rotate" onClick={() => act().rotate()}><RotateCw size={16} /></button>}
-            {selComps.length > 0 && <button className="btn sq" title="Duplicate" aria-label="Duplicate" onClick={() => { act().copy(); act().paste(); }}><Copy size={16} /></button>}
-            {canBreak && <button className="btn sq" title="Break down: put the internals on the canvas" aria-label="Break down" onClick={() => act().breakdown()}><Network size={16} /></button>}
-            {canEdit && <button className="btn sq" title="Edit IC internals" aria-label="Edit IC internals" onClick={() => act().editInternals()}><SquarePen size={16} /></button>}
-            <button className="btn sq" title="Inspector" aria-label="Open inspector" onClick={() => act().patch({ panel: 'props' })}><SlidersHorizontal size={16} /></button>
-            <button className="btn sq danger" title="Delete" aria-label="Delete" onClick={() => act().deleteSel()}><Trash2 size={16} /></button>
+            {selComps.length > 0 && <button className="btn sq" title={ts("Rotate")} aria-label={ts("Rotate")} onClick={() => act().rotate()}><RotateCw size={16} /></button>}
+            {selComps.length > 0 && <button className="btn sq" title={ts("Duplicate")} aria-label={ts("Duplicate")} onClick={() => { act().copy(); act().paste(); }}><Copy size={16} /></button>}
+            {canBreak && <button className="btn sq" title={ts("Break down: put the internals on the canvas")} aria-label={ts("Break down")} onClick={() => act().breakdown()}><Network size={16} /></button>}
+            {canEdit && <button className="btn sq" title={ts("Edit IC internals")} aria-label={ts("Edit IC internals")} onClick={() => act().editInternals()}><SquarePen size={16} /></button>}
+            <button className="btn sq" title={ts("Inspector")} aria-label={ts("Open inspector")} onClick={() => act().patch({ panel: 'props' })}><SlidersHorizontal size={16} /></button>
+            <button className="btn sq danger" title={ts("Delete")} aria-label={ts("Delete")} onClick={() => act().deleteSel()}><Trash2 size={16} /></button>
           </div>
         </div>
       )}
