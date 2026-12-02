@@ -438,3 +438,13 @@ describe('Mano Basic Computer reset', () => {
     }
   });
 });
+
+describe('ArchLab lesson links', () => {
+  it('every example links to the ArchLab module that teaches it', () => {
+    const learn = (id: string) => ARCH_TEMPLATES.find((x) => x.id === 'ca-' + id)?.learn;
+    expect(ARCH_TEMPLATES.every((x) => /^#\/(logic|digital|cpu)$/.test(x.learn ?? ''))).toBe(true);
+    expect([learn('gates'), learn('faha'), learn('add4')]).toEqual(['#/logic', '#/logic', '#/logic']);
+    expect([learn('laws'), learn('mux8f'), learn('ffs'), learn('mem4096')]).toEqual(['#/digital', '#/digital', '#/digital', '#/digital']);
+    expect([learn('bus4'), learn('rtl1'), learn('alu'), learn('asm'), learn('mbus'), learn('mano-add')]).toEqual(['#/cpu', '#/cpu', '#/cpu', '#/cpu', '#/cpu', '#/cpu']);
+  });
+});

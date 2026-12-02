@@ -12,7 +12,7 @@ An interactive digital-logic circuit designer and simulator that runs entirely i
 
 ## Contents
 
-[Quick start](#quick-start) · [Feature tour](#feature-tour) · [The toy CPU](#the-toy-cpu) · [Controls](#keyboard--mouse) · [Phones & tablets](#phones--tablets) · [Semantics](#component-semantics-worth-knowing) · [Project layout](#project-layout) · [Testing](#testing)
+[Quick start](#quick-start) · [Feature tour](#feature-tour) · [The toy CPU](#the-toy-cpu) · [Mano's Basic Computer](#manos-basic-computer) · [Controls](#keyboard--mouse) · [Phones & tablets](#phones--tablets) · [Semantics](#component-semantics-worth-knowing) · [Embedding](#embedding) · [Project layout](#project-layout) · [Testing](#testing)
 
 ## Quick start
 
@@ -110,6 +110,8 @@ There are **12 preloaded examples** under `Examples`, building on each other: ha
 - **Self-Hosted Gate Simulator** — a netlist evaluator IC built from the palette: a counter walks a ROM "circuit file", two mirrored register files store the net values, an ALU applies each gate, one gate per tick.
 - **Toy CPU: Gate Simulator in Assembly** — the same idea running as software on the CPU.
 
+Below them, **Computer Architecture slides** holds 69 more circuits from a computer-architecture course: Boolean laws and K-maps, muxes and decoders, adders, flip-flops, counters, memory, RTL, buses, the ALU, and [Mano's Basic Computer](#manos-basic-computer). Each card links to the [ArchLab](https://amirrezaaminrad.github.io/computer-architecture/) lesson that teaches it.
+
 ### Persistence
 
 - Autosave to localStorage on every change (restored on reload, including an in-progress IC editing session).
@@ -155,6 +157,12 @@ Word format: `opcode[15:12] · rd[11:10] · rs[9:8] · imm[7:0]` — four regist
 | F | `HALT` | stop the program counter |
 
 Labels end with `:`; comments start with `;`. The memory operand of `LD`/`ST` must be a register in square brackets.
+
+## Mano's Basic Computer
+
+The **Basic Computer** examples follow Mano's *Computer System Architecture*: the common bus (S2S1S0), control-unit timing (SC, T0–T15, D0–D7), and the AR, IEN and AC control gates. The **Basic Computer program** examples go further: a gate-level Basic Computer (AR, PC, DR, IR, AC, E, a 4096×16 memory, sequence counter and control logic; no I/O or interrupt) with memory preloaded by a two-pass Mano assembler (`src/lib/mano.ts`). The 14 programs include add, subtract, a 100-number sum loop, shift-and-add multiply, double-precision add, OR and XOR from AND/complement, shifts, subroutines (SH4, MVE) and bit counting. `M[watch]` shows any memory word and HALTED lights at HLT; the toolbar Reset reloads the program.
+
+The same programs, with their expected answers, run in [ArchLab](https://github.com/AmirrezaAminrad/computer-architecture) on a register-level machine. Both projects test those answers.
 
 ## Keyboard & mouse
 
@@ -203,10 +211,17 @@ On the desktop the toolbar is two fixed rows that never wrap or reshuffle: label
 - **Oscillation**: a ring oscillator flags "circuit does not settle" in instant mode; switch to delay mode to watch it actually oscillate.
 - ICs nested more than 8 levels deep are not simulated (a warning toast appears).
 
+## Embedding
+
+`src/Workbench.tsx` is the whole app as one component; `App.tsx` wraps it for the standalone page. Its styles are scoped under `.lds` (`src/sim.css`). A host app passes its own size classes (`<Workbench className="..." />`), its own translator through `SimLangContext` (`src/lib/lang.tsx`; English by default), and can open an example with `useStore.getState().openExample(id)`. [ArchLab](https://github.com/AmirrezaAminrad/computer-architecture) embeds it this way, as a git submodule, with a full Persian translation.
+
 ## Project layout
 
 ```
 src/
+  App.tsx          standalone page around the workbench
+  Workbench.tsx    the whole app as one embeddable component
+  sim.css          workbench styles, scoped under .lds
   lib/
     types.ts       data model (Circuit, Comp, Wire, ICDef, Probe)
     defs.ts        component registry: pins, eval functions, delays, palette
@@ -216,10 +231,13 @@ src/
     ic.ts          package-selection → custom IC definition
     geometry.ts    layouts, pin positions, elbow wire routing
     templates.ts   the 12 example circuits, incl. the clock, the CPU datapath and two self-hosting demos
+    arch-examples.ts  the 69 Computer Architecture circuits, incl. Mano's Basic Computer
+    mano.ts        Mano two-pass assembler and the shared Basic Computer programs
     assembler.ts   toy-CPU assembler
     store.ts       zustand state: history, selection, autosave, sim loop
     exporters.ts   JSON/PNG/SVG export, localStorage saves
     theme.ts       dark/light color tokens
+    lang.tsx, tr.ts   translation hooks (English by default; a host supplies its own)
   components/      React UI: Canvas (SVG, touch gestures), Palette, Properties, Toolbar, MobileBar, Waveform, Dialogs
   lib/__tests__/   vitest suite over the simulation core
 docs/              screenshots and GIFs used by this README
@@ -227,13 +245,14 @@ docs/              screenshots and GIFs used by this README
 
 ## Testing
 
-`npm test` runs 561 vitest tests covering:
+`npm test` runs 595 vitest tests covering:
 
 - **Core logic**: gate truth tables, mux/decoder/priority-encoder semantics, an exhaustive 4-bit adder, ALU operations, latch/flip-flop edge behavior, counters (binary + BCD), shift register, RAM/ROM/register file.
 - **Timing**: clock timing, transport-delay semantics, oscillation detection, critical-path analysis.
 - **Hierarchy & analysis**: IC packaging with 3-level nesting, truth-table generation.
 - **CPU & examples**: the assembler (including LD/ST) and every example template — the CPU's example program halting with 15 in the output register, the Self-Hosted Gate Simulator evaluating its full-adder netlist in both instant and delay mode, the CPU's assembly netlist evaluator settling the same full adder in Data RAM, and the digital clock counting through 59:59 → 00:00 (also with RUN / RESET, and after every digit IC has been broken down into gates).
 - **Break down / Edit IC internals**: each gate-level expansion is proven equivalent to its built-in component *three ways at once* — the original part, the part converted into a custom IC and the part broken down inline — with exhaustive sweeps for small widths, directed + sampled sweeps for wide ones, scripted clocked sequences for sequential parts (BCD wraps, async clears, the SR latch's forbidden state), pin-default propagation across the IC boundary, delay-mode flip-flop timing, and structural tests for inlining (pass-through pins, outputs fed back into their own IC, dangling outputs, probes, placement without overlap, unused auto-generated defs).
+- **Mano's Basic Computer**: the assembler matches the slides' hex listing, every program runs to HLT on the gate-level computer with its expected answers, the control unit clears SC at the right step, and Reset reloads memory.
 - **Store**: undo across editing sessions, nested IC editors, autosave of an in-progress nested session, loading a circuit while an editor is open, and the refusal to place an IC inside itself.
 
 ## License

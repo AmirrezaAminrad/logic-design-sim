@@ -1028,9 +1028,15 @@ function tBasicComputer(src: string, watch: string, freq = 10): Circuit {
 }
 
 const F = 'Computer Architecture';
-// the ArchLab module that teaches each topic (its #/<module> route)
-const LEARN: Record<string, string> = { Algebra: 'logic', Combinational: 'logic', Sequential: 'digital', Memory: 'digital', RTL: 'digital', Bus: 'digital', Arithmetic: 'digital', 'Basic Computer': 'cpu', Assembly: 'cpu' };
-const t = (id: string, name: string, tag: string, desc: string, build: () => Circuit): Template => ({ id: 'ca-' + id, name, tag, desc, folder: F, build, learn: LEARN[tag] && '#/' + LEARN[tag] });
+// the ArchLab module that teaches each example (its #/<module> route): by tag, then the exceptions by id.
+// ArchLab sections: logic 1.5 gates, 1.6 adders · digital 2.1-2.2 algebra/K-maps, 2.5 mux/decoder, 2.7-2.12 sequential, memory ·
+// cpu 3.3 register transfer & bus, 3.4 ALU, 3.6 ASM charts, 3.7-3.8 Basic Computer & assembler
+const LEARN: Record<string, string> = { Algebra: 'digital', Combinational: 'digital', Sequential: 'digital', Memory: 'digital', RTL: 'cpu', Bus: 'cpu', Arithmetic: 'cpu', 'Basic Computer': 'cpu', Assembly: 'cpu' };
+const LEARN_ID: Record<string, string> = { gates: 'logic', ha: 'logic', fagates: 'logic', faha: 'logic', ex5: 'logic', ex6: 'logic', add4: 'logic', addsub4: 'logic', inc4: 'logic', asm: 'cpu' };
+const t = (id: string, name: string, tag: string, desc: string, build: () => Circuit): Template => {
+  const m = LEARN_ID[id] ?? LEARN[tag];
+  return { id: 'ca-' + id, name, tag, desc, folder: F, build, learn: m && '#/' + m };
+};
 export const ARCH_TEMPLATES: Template[] = [
   t('laws', 'Boolean Laws (De Morgan, distributive …)', 'Algebra', 'Each law is built twice (left- and right-hand side); the paired LEDs always agree for every A, B, C. Use Truth table to prove it.', tBoolLaws),
   t('alg1a', "Example 1a: simplify A'B + ABC' + ABC", 'Algebra', 'The three-term expression and its simplified form B give the same LED for all inputs.', tAlg1a),

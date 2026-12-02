@@ -1,7 +1,7 @@
 {
   "name": "logic-design-sim",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Interactive digital-logic circuit designer and simulator that runs entirely in the browser",
   "license": "MIT",
   "author": "AmirrezaAminrad",
